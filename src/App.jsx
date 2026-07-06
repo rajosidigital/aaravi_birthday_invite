@@ -217,56 +217,72 @@ function CardDecorations() {
   )
 }
 
-function MusicToggle() {
-  const audioRef = useRef(null)
-  const [playing, setPlaying] = useState(false)
+const musicAudio = new Audio(birthdayMusic)
+musicAudio.loop = true
+musicAudio.volume = 0.35
+musicAudio.preload = 'auto'
 
-  const playMusic = async () => {
-    const audio = audioRef.current
-    if (!audio) return
-    try {
-      await audio.play()
-      setPlaying(true)
-    } catch {
-      /* blocked until interaction */
-    }
-  }
+function MusicToggle() {
+  const [playing, setPlaying] = useState(false)
+  const userStoppedRef = useRef(false)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
-    const audio = new Audio(birthdayMusic)
-    audio.loop = true
-    audio.volume = 0.35
-    audioRef.current = audio
+    mountedRef.current = true
 
-    playMusic()
+    const syncPlaying = () => {
+      if (mountedRef.current) {
+        setPlaying(!musicAudio.paused)
+      }
+    }
 
-    const onInteract = () => playMusic()
-    document.addEventListener('click', onInteract, { once: true })
-    document.addEventListener('touchstart', onInteract, { once: true })
+    const tryAutoplay = async () => {
+      if (userStoppedRef.current) return
+      try {
+        await musicAudio.play()
+        if (!mountedRef.current || userStoppedRef.current) {
+          musicAudio.pause()
+          return
+        }
+        setPlaying(true)
+      } catch {
+        if (mountedRef.current) setPlaying(false)
+      }
+    }
+
+    musicAudio.addEventListener('play', syncPlaying)
+    musicAudio.addEventListener('pause', syncPlaying)
+
+    if (musicAudio.paused) {
+      tryAutoplay()
+    } else {
+      setPlaying(true)
+    }
 
     return () => {
-      audio.pause()
-      audioRef.current = null
-      document.removeEventListener('click', onInteract)
-      document.removeEventListener('touchstart', onInteract)
+      mountedRef.current = false
+      musicAudio.removeEventListener('play', syncPlaying)
+      musicAudio.removeEventListener('pause', syncPlaying)
     }
   }, [])
 
   const stopMusic = () => {
-    const audio = audioRef.current
-    if (!audio) return
-    audio.pause()
+    userStoppedRef.current = true
+    musicAudio.pause()
     setPlaying(false)
   }
 
   const resumeMusic = async () => {
-    const audio = audioRef.current
-    if (!audio) return
+    userStoppedRef.current = false
     try {
-      await audio.play()
+      await musicAudio.play()
+      if (userStoppedRef.current) {
+        musicAudio.pause()
+        return
+      }
       setPlaying(true)
     } catch {
-      /* ignore */
+      setPlaying(false)
     }
   }
 
